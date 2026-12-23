@@ -1,0 +1,105 @@
+name: Release
+# Only starts by hand, from the Actions tab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, for example 4.2-globe.1
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/heads/globe-')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release # the signing key is stored in this environment
+    permissions: {}
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+
+      - name: Make sure it is the APK that was checked
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        run: echo "$EXPECTED  unsigned.apk" | sha256sum --check
+
+      # the only step that gets the key
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          keystore="$RUNNER_TEMP/globe.p12"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
+          "$build_tools/zipalign" -P 16 4 unsigned.apk aligned.apk
+          "$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 \
+            --ks-pass env:KEYSTORE_PASSWORD --out HeliBoard-Globe.apk aligned.apk
+
+      - name: Verify signature and calculate SHA-256
+        id: hash
+        run: |
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify --print-certs HeliBoard-Globe.apk
+          echo "sha256=$(sha256sum HeliBoard-Globe.apk | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: HeliBoard-Globe.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # needed to create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+
+      - name: Check the signed APK once more
+        env:
+          EXPECTED: ${{ needs.sign.outputs.sha256 }}
+        run: |
+          echo "$EXPECTED  HeliBoard-Globe.apk" | sha256sum --check
+          python3 .github/check_apk.py HeliBoard-Globe.apk
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ needs.sign.outputs.sha256 }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+-globe\.[0-9]+$ ]] || { echo "Wrong version format"; exit 1; }
+          name="HeliBoard-Globe_$VERSION.apk"
+          mv HeliBoard-Globe.apk "$name"
+          echo "$SHA256  $name" > "$name.sha256"
+          gh release create "v$VERSION" "$name" "$name.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "HeliBoard Globe $VERSION" \
+            --notes "Built from commit $GITHUB_SHA. SHA-256: $SHA256"

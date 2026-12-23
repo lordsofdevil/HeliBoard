@@ -89,6 +89,7 @@ import helium314.keyboard.latin.utils.StatsUtilsManager;
 import helium314.keyboard.latin.utils.SubtypeLocaleUtils;
 import helium314.keyboard.latin.utils.SubtypeSettings;
 import helium314.keyboard.latin.utils.SubtypeState;
+import helium314.keyboard.latin.utils.SystemSubtypeSync;
 import helium314.keyboard.latin.utils.ToolbarMode;
 import helium314.keyboard.settings.SettingsActivity2;
 import kotlin.Unit;
@@ -594,6 +595,8 @@ public class LatinIME extends InputMethodService implements
         ContextCompat.registerReceiver(this, mEmojiSearchReceiver, emojiSearchFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
 
         StatsUtils.onCreate(mSettings.getCurrent(), mRichImm);
+
+        SystemSubtypeSync.INSTANCE.updateLanguageList();
     }
 
     private void loadSettings() {
@@ -849,6 +852,7 @@ public class LatinIME extends InputMethodService implements
     /** alias to onCurrentInputMethodSubtypeChanged with a better name, as it's also used for internal switching */
     public void switchToSubtype(final InputMethodSubtype subtype) {
         onCurrentInputMethodSubtypeChanged(subtype);
+        SystemSubtypeSync.INSTANCE.updateCurrentLanguage(this);
     }
 
     private void onStartInputInternal(EditorInfo editorInfo, boolean restarting) {
@@ -864,6 +868,9 @@ public class LatinIME extends InputMethodService implements
         if (subtypeForLocales != null) {
             // found a better subtype using hint locales and saved-per-app subtype, that we should switch to.
             mHandler.postSwitchLanguage(subtypeForLocales);
+        } else {
+            // Android forgets the current language when the app is updated
+            SystemSubtypeSync.INSTANCE.updateCurrentLanguage(this);
         }
     }
 

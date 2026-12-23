@@ -33,6 +33,11 @@ object SubtypeSettings {
         else enabled + SettingsSubtype.fallbackSubtype.toAdditionalSubtype()
     }
 
+    /** @return subtypes for Android's own language switcher: like [getEnabledSubtypes] with fallback,
+     *  but without the extra subtype for the lock screen */
+    fun getSubtypesForAndroid(): List<InputMethodSubtype> =
+        enabledSubtypes.ifEmpty { getDefaultEnabledSubtypes() }.toList()
+
     fun isEnabled(subtype: InputMethodSubtype?): Boolean = subtype in enabledSubtypes || subtype in getDefaultEnabledSubtypes()
 
     fun getAllAvailableSubtypes(): List<InputMethodSubtype> =
@@ -64,6 +69,7 @@ object SubtypeSettings {
             enabledSubtypes.add(newSubtype)
             enabledSubtypes.sortBy { it.locale().toLanguageTag() } // for consistent order
             RichInputMethodManager.getInstance().refreshSubtypeCaches()
+            SystemSubtypeSync.updateLanguageList()
         }
     }
 
@@ -90,7 +96,10 @@ object SubtypeSettings {
             }
         }
         if (!enabledSubtypes.remove(subtype)) reloadEnabledSubtypes(context)
-        else RichInputMethodManager.getInstance().refreshSubtypeCaches()
+        else {
+            RichInputMethodManager.getInstance().refreshSubtypeCaches()
+            SystemSubtypeSync.updateLanguageList()
+        }
         return true
     }
 
@@ -139,6 +148,8 @@ object SubtypeSettings {
             systemLocales.add(context.resources.configuration.locale())
         }
         systemSubtypes.clear()
+        if (enabledSubtypes.isEmpty()) // system locales are only used if the user didn't choose languages
+            SystemSubtypeSync.updateLanguageList()
     }
 
     fun getSystemLocales(): List<Locale> = systemLocales.toList()
@@ -192,6 +203,7 @@ object SubtypeSettings {
         loadEnabledSubtypes(context)
         if (RichInputMethodManager.isInitialized())
             RichInputMethodManager.getInstance().refreshSubtypeCaches()
+        SystemSubtypeSync.updateLanguageList()
     }
 
     fun createSettingsSubtypes(prefSubtypes: String): List<SettingsSubtype> =

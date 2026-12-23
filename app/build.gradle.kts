@@ -30,6 +30,7 @@ android {
             isJniDebuggable = false
         }
         create("nouserlib") { // same as release, but does not allow the user to provide a library
+            applicationIdSuffix = ".globe"
             isMinifyEnabled = true
             isShrinkResources = false
             isDebuggable = false
@@ -95,6 +96,10 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all {
+                it.setForkEvery(1) // separate process per test class, so they can't influence each other
+                it.filter.excludeTestsMatching("*XLinkTest") // checks links to websites, not the app
+            }
         }
     }
 

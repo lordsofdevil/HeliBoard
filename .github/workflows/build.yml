@@ -1,0 +1,58 @@
+name: Build and check
+# Runs the tests, builds the APK and checks it. Has no access to the signing key and publishes nothing.
+
+on:
+  push:
+    branches: [ 'globe-*' ]
+  workflow_call: # used by release.yml
+    outputs:
+      sha256:
+        description: SHA-256 of the unsigned APK
+        value: ${{ jobs.build.outputs.sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '21' # the tests need at least 21
+          distribution: temurin
+
+      - name: Test the APK check
+        run: python3 .github/test_check_apk.py
+
+      - name: Run app tests
+        # the property is necessary because Gradle otherwise only allows testing the debug variant
+        run: bash ./gradlew testRunTestsUnitTest -Pandroid.onlyEnableUnitTestForTheTestedBuildType=false
+
+      - name: Build APK
+        run: bash ./gradlew assembleNouserlib
+
+      - name: Check permissions, package name and debug flag
+        run: python3 .github/check_apk.py app/build/outputs/apk/nouserlib/*.apk
+
+      - name: Calculate SHA-256
+        id: hash
+        run: |
+          mv app/build/outputs/apk/nouserlib/*.apk unsigned.apk
+          echo "sha256=$(sha256sum unsigned.apk | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      # only for release.yml, a normal push doesn't make any file available
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: unsigned
+          path: unsigned.apk
+          if-no-files-found: error
+          retention-days: 1

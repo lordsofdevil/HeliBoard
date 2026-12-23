@@ -50,6 +50,17 @@ class ShadowInputMethodManager2 : ShadowInputMethodManager() {
     override fun getCurrentInputMethodSubtype() = InputMethodSubtype.InputMethodSubtypeBuilder()
         .setSubtypeLocale("en")
         .build()
+
+    var additionalSubtypes: List<InputMethodSubtype>? = null
+    var enabledHashCodes: List<Int>? = null
+    @Implementation
+    fun setAdditionalInputMethodSubtypes(imiId: String, subtypes: Array<InputMethodSubtype>) {
+        additionalSubtypes = subtypes.toList()
+    }
+    @Implementation
+    fun setExplicitlyEnabledInputMethodSubtypes(imiId: String, subtypeHashCodes: IntArray) {
+        enabledHashCodes = subtypeHashCodes.toList()
+    }
 }
 
 @Implements(BinaryDictionaryUtils::class)
