@@ -124,6 +124,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val defaultToolbarBackground: Drawable = toolbarExpandKey.background
     private val enabledToolKeyBackground = GradientDrawable()
     private var direction = 1 // 1 if LTR, -1 if RTL
+    private var isRtlLanguage = false
 
     private val toolbarKeyLayoutParams = LinearLayout.LayoutParams(
         resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_edge_key_width),
@@ -215,6 +216,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     fun setRtl(isRtlLanguage: Boolean) {
+        this.isRtlLanguage = isRtlLanguage
         val newLayoutDirection: Int
         if (!Settings.getValues().mVarToolbarDirection)
             newLayoutDirection = LAYOUT_DIRECTION_LOCALE
@@ -223,7 +225,14 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             direction = if (isRtlLanguage) -1 else 1
             toolbarExpandKey.scaleX = (if (toolbarContainer.visibility != VISIBLE) 1f else -1f) * direction
         }
-        layoutDirection = newLayoutDirection
+        if (Settings.getValues().mToolbarAlwaysRight) {
+            // only the toolbar moves, suggestionsStrip has its own direction and is not affected
+            layoutDirection = LAYOUT_DIRECTION_RTL
+            direction = -1
+            toolbarExpandKey.scaleX = (if (toolbarContainer.visibility != VISIBLE) 1f else -1f) * direction
+        } else {
+            layoutDirection = newLayoutDirection
+        }
         suggestionsStrip.layoutDirection = newLayoutDirection
     }
 
@@ -471,7 +480,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             suggestedWordInfos, suggestedWords.mRawSuggestions, suggestedWords.typedWordInfo, suggestedWords.mTypedWordValid,
             suggestedWords.mWillAutoCorrect, suggestedWords.mIsObsoleteSuggestions, suggestedWords.mInputStyle, suggestedWords.mSequenceNumber
         )
-        setSuggestions(newSuggestedWords, direction != 1)
+        setSuggestions(newSuggestedWords, isRtlLanguage)
         suggestionsStrip.isVisible = true
 
         // Show the toolbar if no suggestions are left and the "Auto show toolbar" setting is enabled

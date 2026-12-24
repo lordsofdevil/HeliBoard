@@ -13,7 +13,7 @@ android {
         applicationId = "helium314.keyboard"
         minSdk = 21
         targetSdk = 37
-        versionCode = 4201
+        versionCode = 4202
         versionName = "4.2"
         ndk {
             abiFilters.clear()
@@ -31,6 +31,7 @@ android {
         }
         create("nouserlib") { // same as release, but does not allow the user to provide a library
             applicationIdSuffix = ".globe"
+            versionNameSuffix = "-globe.2"
             isMinifyEnabled = true
             isShrinkResources = false
             isDebuggable = false
